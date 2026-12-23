@@ -15,9 +15,10 @@ h1{margin:0 0 4px;font-size:28px}
 h2{color:var(--g);margin:0 0 8px;font-size:20px}
 main{padding:20px}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-section,.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px}
+section{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px}
 label{display:block;font-weight:600;margin:12px 0 4px}
-input,select,textarea{width:100%;padding:10px;border:1px solid #9fb3ad;border-radius:8px;font:inherit}
+input,select,textarea{width:100%;padding:10px;border:1px solid #9fb3ad;border-radius:8px;font:inherit;background:#fff}
+input,select{height:46px}
 textarea{min-height:110px}
 button{background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;margin:10px 6px 0 0}
 nav button{background:#fff;color:var(--g);margin:0}
@@ -47,8 +48,15 @@ De una empresa a un dato comparable. La IA propone, la página comprueba y una p
 
 <div id="t1">
 <section>
+<h2>Mensajes que se comparan</h2>
+<p class="hint">Escribe los tres temas antes de empezar. Es lo único que cambia entre mensajes.</p>
+<label for="ta">Tema A</label><input id="ta">
+<label for="tb">Tema B</label><input id="tb">
+<label for="tc">Tema C</label><input id="tc">
+</section>
+<section>
 <h2>Datos públicos de la empresa</h2>
-<p class="hint">El cronómetro empieza al escribir. Nada se envía ni se guarda: al recargar, se borra todo.</p>
+<p class="hint">El cronómetro empieza al escribir. La página no envía ni guarda nada: al recargar, se borra todo.</p>
 <div class="grid">
 <div><label for="emp">Empresa</label><input id="emp"></div>
 <div><label for="tam">Tamaño</label><select id="tam"><option>50-99</option><option>100-249</option><option>250-500</option></select></div>
@@ -105,11 +113,7 @@ De una empresa a un dato comparable. La IA propone, la página comprueba y una p
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const TEMAS = {
-  A: 'por qué tantos beneficios se lanzan y casi no se usan',
-  B: 'cuánto pesa en la plantilla pensar cada día qué comer y qué comprar',
-  C: 'qué hacéis cuando la doble presencia sale alta en la evaluación psicosocial'
-};
+const tema = x => $({ A: 'ta', B: 'tb', C: 'tc' }[x]).value.trim();
 const CAMPOS = ['sede', 'plantilla', 'modelo de trabajo', 'beneficios o bienestar', 'rol de contacto'];
 const CODIGOS = ['presupuesto', 'uso', 'privacidad', 'logística', 'vida privada', 'prioridad', 'no decide', 'falta de pruebas', 'otro'];
 let empresas = [], conversaciones = [], inicio = null;
@@ -159,6 +163,7 @@ function sortear(bloque) {
 $('v1').onclick = () => {
   try {
     const nombre = $('emp').value.trim();
+    if (!tema('A') || !tema('B') || !tema('C')) throw new Error('Escribe primero los tres temas, arriba.');
     if (!nombre) throw new Error('Falta el nombre de la empresa.');
     if (empresas.some(e => e.nombre.toLowerCase() === nombre.toLowerCase()))
       throw new Error('Esta empresa ya tiene un mensaje asignado.');
@@ -178,31 +183,36 @@ $('v1').onclick = () => {
       }
       return `<tr><td>${esc(c)}</td><td>${esc(valor)}</td><td>${estado}</td></tr>`;
     }).join('');
-    const msg = sortear($('tam').value);
+    const msg = sortear($('tam').value), ficticia = nombre.includes('(ficticia)');
     const min = inicio ? (Date.now() - inicio) / 60000 : 0;
-    empresas.push({ nombre, tam: $('tam').value, msg, validos, min });
+    empresas.push({ nombre, tam: $('tam').value, msg, validos, min, ficticia });
     inicio = null;
     $('r1').innerHTML = `<div class="scroll"><table><tr><th>Campo</th><th>Valor</th><th>Comprobación</th></tr>${filas}</table></div>
       <div class="draft"><b>Mensaje ${msg}, por sorteo. Borrador para revisar:</b><br>
-      Hola, [Nombre]. Soy [remitente], de [empresa]. Estoy hablando con responsables de People sobre ${TEMAS[msg]}. ¿Me darías 20 minutos para contarme cómo lo vivís? En esa llamada no te vendo nada.</div>`;
+      Hola, [Nombre]. Soy [remitente], de [empresa]. Estoy hablando con responsables de People sobre ${esc(tema(msg))}. ¿Me darías 20 minutos para contarme cómo lo vivís? En esa llamada no te vendo nada.</div>`;
     registro();
   } catch (e) { $('r1').innerHTML = `<p class="no">${esc(e.message)}</p>`; }
 };
 
 function registro() {
   if (!empresas.length) { $('reg').innerHTML = '<p class="hint">Todavía no hay empresas.</p>'; return; }
-  const media = empresas.reduce((t, e) => t + e.min, 0) / empresas.length, mano = +$('man').value;
+  const reales = empresas.filter(e => !e.ficticia), mano = +$('man').value;
+  let resumen = '<p class="hint">Los ejemplos ficticios no cuentan en la media.</p>';
+  if (reales.length) {
+    const media = reales.reduce((t, e) => t + e.min, 0) / reales.length;
+    resumen = `<p>Media con el flujo: <b>${media.toFixed(1)} min</b> (${reales.length} reales).` +
+      (mano > 0 ? ` Diferencia frente a hacerlo a mano: <b>${(mano - media).toFixed(1)} min por ficha</b>.` : '') + '</p>';
+  }
   $('reg').innerHTML = `<div class="scroll"><table><tr><th>Empresa</th><th>Tamaño</th><th>Mensaje</th><th>Datos con fuente</th><th>Minutos</th></tr>` +
-    empresas.map(e => `<tr><td>${esc(e.nombre)}</td><td>${e.tam}</td><td>${e.msg}</td><td>${e.validos} de ${CAMPOS.length}</td><td>${e.min.toFixed(1)}</td></tr>`).join('') +
-    `</table></div><p>Media con el flujo: <b>${media.toFixed(1)} min</b>.` +
-    (mano > 0 ? ` Diferencia frente a hacerlo a mano: <b>${(mano - media).toFixed(1)} min por ficha</b>.` : '') + '</p>';
+    empresas.map(e => `<tr><td>${esc(e.nombre)}</td><td>${e.tam}</td><td>${e.msg}</td><td>${e.validos} de ${CAMPOS.length}</td><td>${e.ficticia ? '–' : e.min.toFixed(1)}</td></tr>`).join('') +
+    '</table></div>' + resumen;
 }
 $('man').oninput = registro;
 
 $('csv').onclick = () => {
   const q = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const filas = [['empresa', 'tamaño', 'mensaje', 'datos con fuente', 'minutos'],
-    ...empresas.map(e => [e.nombre, e.tam, e.msg, e.validos, e.min.toFixed(1)])];
+    ...empresas.map(e => [e.nombre, e.tam, e.msg, e.validos, e.ficticia ? '' : e.min.toFixed(1)])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.map(q).join(';')).join('\n')], { type: 'text/csv' }));
   a.download = 'registro.csv';
@@ -275,7 +285,7 @@ function decidir() {
 document.querySelectorAll('#t3 input,#t3 select').forEach(i => i.oninput = decidir);
 
 $('demo').onclick = () => {
-  arrancar();
+  ['ta', 'tb', 'tc'].forEach((id, i) => { if (!$(id).value) $(id).value = 'el tema de ejemplo ' + 'ABC'[i]; });
   $('emp').value = 'Empresa Ejemplo (ficticia) ' + (empresas.length + 1);
   $('src').value = 'https://example.com/equipo\nSomos 120 personas en Barcelona. Trabajamos en modelo híbrido.';
   $('tam').value = '100-249';
