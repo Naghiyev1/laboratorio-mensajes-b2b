@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Laboratorio de mensajes B2B</title>
+<style>
+:root{--g:#1d4f45;--l:#b9affa;--y:#ecec9c;--r:#c8323c;--bg:#f7f6ec}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:#1b2b27}
+header{background:var(--g);color:#fff;padding:28px 20px}
+header div,main{max-width:900px;margin:auto}
+h1{margin:0 0 4px;font-size:28px}
+h2{color:var(--g);margin:0 0 8px;font-size:20px}
+main{padding:20px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+section,.card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #9fb3ad;border-radius:8px;font:inherit}
+textarea{min-height:110px}
+button{background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer;margin:10px 6px 0 0}
+nav button{background:#fff;color:var(--g);margin:0}
+nav button[aria-pressed=true]{background:var(--l);color:#1b2b27}
+button.alt{background:var(--y);color:#1b2b27}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:12px;font-size:15px}
+th,td{border:1px solid #d3ddd9;padding:8px;text-align:left;vertical-align:top}
+th{background:#eaf0ed}
+.ok{color:var(--g);font-weight:600}.no{color:var(--r);font-weight:600}
+.draft{background:var(--y);padding:14px;border-radius:8px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 14px}
+.hint{color:#50635d;font-size:14px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<header><div><h1>Laboratorio de mensajes B2B</h1>
+De una empresa a un dato comparable. La IA propone, la página comprueba y una persona decide.</div></header>
+<main>
+<nav>
+<button data-tab="t1" aria-pressed="true">1. Ficha y sorteo</button>
+<button data-tab="t2" aria-pressed="false">2. Objeciones</button>
+<button data-tab="t3" aria-pressed="false">3. Decisión</button>
+<button id="demo">Cargar ejemplo ficticio</button>
+</nav>
+
+<div id="t1">
+<section>
+<h2>Datos públicos de la empresa</h2>
+<p class="hint">El cronómetro empieza al escribir. Nada se envía ni se guarda: al recargar, se borra todo.</p>
+<div class="grid">
+<div><label for="emp">Empresa</label><input id="emp"></div>
+<div><label for="tam">Tamaño</label><select id="tam"><option>50-99</option><option>100-249</option><option>250-500</option></select></div>
+</div>
+<label for="src">Fuentes (pega cada texto con su enlace)</label><textarea id="src"></textarea>
+<button id="p1">Copiar instrucciones para la IA</button>
+<label for="out1">Instrucciones</label><textarea id="out1" readonly></textarea>
+<label for="j1">Respuesta de la IA</label><textarea id="j1"></textarea>
+<button id="v1">Comprobar, sortear y redactar</button>
+<div id="r1" aria-live="polite"></div>
+</section>
+<section>
+<h2>Registro</h2>
+<label for="man">Minutos por ficha a mano (mídelo antes)</label><input id="man" type="number" min="0" step="0.5">
+<div id="reg"></div>
+<button id="csv" class="alt">Descargar CSV</button>
+</section>
+</div>
+
+<div id="t2" hidden>
+<section>
+<h2>De conversación a dato</h2>
+<label for="tr">Transcripción sin nombres y con permiso</label><textarea id="tr"></textarea>
+<button id="p2">Copiar instrucciones para la IA</button>
+<label for="out2">Instrucciones</label><textarea id="out2" readonly></textarea>
+<label for="j2">Respuesta de la IA</label><textarea id="j2"></textarea>
+<button id="v2">Comprobar citas y añadir</button>
+<div id="r2" aria-live="polite"></div>
+</section>
+<section><h2>Objeciones acumuladas</h2><div id="obj"></div></section>
+</div>
+
+<div id="t3" hidden>
+<section>
+<h2>Respuestas por mensaje</h2>
+<div class="grid" id="resp"></div>
+<div id="ci"></div>
+</section>
+<section>
+<h2>Regla de decisión</h2>
+<div class="grid">
+<div><label for="c">Conversaciones de 20 min</label><input id="c" type="number" min="0" value="0"></div>
+<div><label for="m">Reuniones</label><input id="m" type="number" min="0" value="0"></div>
+<div><label for="s">Siguientes pasos con fecha</label><input id="s" type="number" min="0" value="0"></div>
+<div><label for="w">Señales que gana el mejor mensaje (de 3)</label><input id="w" type="number" min="0" max="3" value="0"></div>
+<div><label for="k">¿Gana en compromiso?</label><select id="k"><option value="0">No</option><option value="1">Sí</option></select></div>
+<div><label for="d">Dicen «no lo decido yo»</label><input id="d" type="number" min="0" value="0"></div>
+</div>
+<div id="dec" class="draft" aria-live="polite"></div>
+</section>
+</div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const TEMAS = {
+  A: 'por qué tantos beneficios se lanzan y casi no se usan',
+  B: 'cuánto pesa en la plantilla pensar cada día qué comer y qué comprar',
+  C: 'qué hacéis cuando la doble presencia sale alta en la evaluación psicosocial'
+};
+const CAMPOS = ['sede', 'plantilla', 'modelo de trabajo', 'beneficios o bienestar', 'rol de contacto'];
+const CODIGOS = ['presupuesto', 'uso', 'privacidad', 'logística', 'vida privada', 'prioridad', 'no decide', 'falta de pruebas', 'otro'];
+let empresas = [], conversaciones = [], inicio = null;
+
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  ['t1', 't2', 't3'].forEach(t => $(t).hidden = t !== b.dataset.tab);
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+function leerJSON(txt) {
+  const a = txt.search(/[\[{]/), z = Math.max(txt.lastIndexOf('}'), txt.lastIndexOf(']'));
+  if (a < 0 || z < a) throw new Error('No encuentro datos en la respuesta.');
+  return JSON.parse(txt.slice(a, z + 1));
+}
+function copiar(id, txt) {
+  $(id).value = txt;
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => $(id).select());
+  else $(id).select();
+}
+function arrancar() { if (!inicio) inicio = Date.now(); }
+$('emp').oninput = arrancar;
+$('src').oninput = arrancar;
+
+$('p1').onclick = () => copiar('out1',
+`Rellena una ficha de empresa SOLO con las fuentes de abajo.
+Devuelve únicamente JSON con esta forma:
+{"campos":[{"campo":"","valor":"","url":"","fecha":""}]}
+Usa exactamente estos campos: ${CAMPOS.join(', ')}.
+Reglas:
+- Cada valor lleva el enlace de su fuente, copiado tal cual.
+- Si un dato no aparece, el valor es "no encontrado" y el enlace queda vacío.
+- No deduzcas. Si dos fuentes no coinciden, escribe las dos versiones en el valor.
+- No sugieras mensajes comerciales.
+
+EMPRESA: ${$('emp').value}
+FUENTES:
+${$('src').value}`);
+
+function sortear(bloque) {
+  const n = { A: 0, B: 0, C: 0 };
+  empresas.filter(e => e.tam === bloque).forEach(e => n[e.msg]++);
+  const min = Math.min(...Object.values(n));
+  const op = Object.keys(n).filter(x => n[x] === min);
+  return op[crypto.getRandomValues(new Uint32Array(1))[0] % op.length];
+}
+
+$('v1').onclick = () => {
+  try {
+    const nombre = $('emp').value.trim();
+    if (!nombre) throw new Error('Falta el nombre de la empresa.');
+    if (empresas.some(e => e.nombre.toLowerCase() === nombre.toLowerCase()))
+      throw new Error('Esta empresa ya tiene un mensaje asignado.');
+    const datos = leerJSON($('j1').value), fuentes = $('src').value;
+    const lista = Array.isArray(datos.campos) ? datos.campos : [];
+    let validos = 0;
+    const filas = CAMPOS.map(c => {
+      const f = lista.find(x => String(x.campo).toLowerCase().trim() === c) || {};
+      const v = String(f.valor || 'no encontrado'), u = String(f.url || '').trim();
+      let estado = '<span class="hint">No encontrado</span>', valor = v;
+      if (v.toLowerCase().trim() !== 'no encontrado') {
+        if (/^https?:\/\//.test(u) && fuentes.includes(u)) {
+          estado = '<span class="ok">Con fuente</span>'; validos++;
+        } else {
+          estado = '<span class="no">Rechazado: sin fuente válida</span>'; valor = '—';
+        }
+      }
+      return `<tr><td>${esc(c)}</td><td>${esc(valor)}</td><td>${estado}</td></tr>`;
+    }).join('');
+    const msg = sortear($('tam').value);
+    const min = inicio ? (Date.now() - inicio) / 60000 : 0;
+    empresas.push({ nombre, tam: $('tam').value, msg, validos, min });
+    inicio = null;
+    $('r1').innerHTML = `<div class="scroll"><table><tr><th>Campo</th><th>Valor</th><th>Comprobación</th></tr>${filas}</table></div>
+      <div class="draft"><b>Mensaje ${msg}, por sorteo. Borrador para revisar:</b><br>
+      Hola, [Nombre]. Soy [remitente], de [empresa]. Estoy hablando con responsables de People sobre ${TEMAS[msg]}. ¿Me darías 20 minutos para contarme cómo lo vivís? En esa llamada no te vendo nada.</div>`;
+    registro();
+  } catch (e) { $('r1').innerHTML = `<p class="no">${esc(e.message)}</p>`; }
+};
+
+function registro() {
+  if (!empresas.length) { $('reg').innerHTML = '<p class="hint">Todavía no hay empresas.</p>'; return; }
+  const media = empresas.reduce((t, e) => t + e.min, 0) / empresas.length, mano = +$('man').value;
+  $('reg').innerHTML = `<div class="scroll"><table><tr><th>Empresa</th><th>Tamaño</th><th>Mensaje</th><th>Datos con fuente</th><th>Minutos</th></tr>` +
+    empresas.map(e => `<tr><td>${esc(e.nombre)}</td><td>${e.tam}</td><td>${e.msg}</td><td>${e.validos} de ${CAMPOS.length}</td><td>${e.min.toFixed(1)}</td></tr>`).join('') +
+    `</table></div><p>Media con el flujo: <b>${media.toFixed(1)} min</b>.` +
+    (mano > 0 ? ` Diferencia frente a hacerlo a mano: <b>${(mano - media).toFixed(1)} min por ficha</b>.` : '') + '</p>';
+}
+$('man').oninput = registro;
+
+$('csv').onclick = () => {
+  const q = v => '"' + String(v).replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const filas = [['empresa', 'tamaño', 'mensaje', 'datos con fuente', 'minutos'],
+    ...empresas.map(e => [e.nombre, e.tam, e.msg, e.validos, e.min.toFixed(1)])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + filas.map(f => f.map(q).join(';')).join('\n')], { type: 'text/csv' }));
+  a.download = 'registro.csv';
+  a.click();
+};
+
+$('p2').onclick = () => copiar('out2',
+`Extrae las objeciones de esta transcripción.
+Devuelve únicamente JSON con esta forma:
+[{"cita":"","codigo":"","tipo":"espontánea o preguntada","bloquea":"sí, no o no claro"}]
+Códigos permitidos: ${CODIGOS.join(', ')}.
+Copia cada cita palabra por palabra. Si dudas entre dos códigos, usa "otro".
+
+TRANSCRIPCIÓN:
+${$('tr').value}`);
+
+const plano = t => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+$('v2').onclick = () => {
+  try {
+    const datos = leerJSON($('j2').value), texto = plano($('tr').value), buenas = [];
+    if (!texto) throw new Error('Falta la transcripción.');
+    if (!Array.isArray(datos)) throw new Error('La respuesta debe ser una lista.');
+    const filas = datos.map(o => {
+      const cita = plano(o.cita || ''), cod = plano(o.codigo || '');
+      const error = !cita || !texto.includes(cita) ? 'la cita no está en el texto' : !CODIGOS.includes(cod) ? 'código no permitido' : '';
+      if (!error) buenas.push(cod);
+      return `<tr><td>${esc(o.cita)}</td><td>${esc(o.codigo)}</td><td>${esc(o.bloquea)}</td><td>${error ? `<span class="no">Rechazada: ${error}</span>` : '<span class="ok">Comprobada</span>'}</td></tr>`;
+    }).join('');
+    conversaciones.push(new Set(buenas));
+    $('r2').innerHTML = `<div class="scroll"><table><tr><th>Cita</th><th>Código</th><th>¿Bloquea?</th><th>Comprobación</th></tr>${filas}</table></div>`;
+    $('tr').value = $('j2').value = $('out2').value = '';
+    objeciones();
+  } catch (e) { $('r2').innerHTML = `<p class="no">${esc(e.message)}</p>`; }
+};
+
+function wilson(x, n) {
+  const z = 1.96, p = x / n, d = 1 + z * z / n, c = p + z * z / (2 * n);
+  const h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+  return [Math.max(0, (c - h) / d), Math.min(1, (c + h) / d)];
+}
+const pc = v => Math.round(v * 100) + ' %';
+
+function objeciones() {
+  const n = conversaciones.length;
+  if (!n) { $('obj').innerHTML = '<p class="hint">Todavía no hay conversaciones.</p>'; return; }
+  const filas = CODIGOS.map(c => [c, conversaciones.filter(s => s.has(c)).length]).filter(f => f[1]).sort((a, b) => b[1] - a[1]);
+  $('obj').innerHTML = `<div class="scroll"><table><tr><th>Objeción</th><th>Conversaciones</th><th>Rango probable (95 %)</th></tr>` +
+    filas.map(([c, x]) => { const r = wilson(x, n); return `<tr><td>${c}</td><td>${x} de ${n}</td><td>${pc(r[0])} – ${pc(r[1])}</td></tr>`; }).join('') + '</table></div>';
+}
+
+$('resp').innerHTML = ['A', 'B', 'C'].map(x => `<div><label for="n${x}">Enviados ${x}</label><input id="n${x}" type="number" min="0" value="40">
+<label for="x${x}">Respuestas ${x}</label><input id="x${x}" type="number" min="0" value="0"></div>`).join('');
+
+function decidir() {
+  const f = ['A', 'B', 'C'].map(x => ({ x, n: +$('n' + x).value, r: +$('x' + x).value }));
+  $('ci').innerHTML = '<div class="scroll"><table><tr><th>Mensaje</th><th>Respuesta</th><th>Rango probable (95 %)</th></tr>' + f.map(o => {
+    if (o.n <= 0 || o.r < 0 || o.r > o.n) return `<tr><td>${o.x}</td><td colspan="2" class="no">Revisa los números</td></tr>`;
+    const r = wilson(o.r, o.n);
+    return `<tr><td>${o.x}</td><td>${pc(o.r / o.n)}</td><td>${pc(r[0])} – ${pc(r[1])}</td></tr>`;
+  }).join('') + '</table></div><p class="hint">Si los rangos se solapan mucho, la diferencia es una pista, no una prueba.</p>';
+  const v = id => +$(id).value, c = v('c'), m = v('m');
+  let t;
+  if (!c) t = 'Introduce los resultados al cierre de las 4 semanas.';
+  else if (c < 10 || v('d') >= c / 2) t = '<b>Cambiar de público.</b> Hay pocas conversaciones, o la mitad no decide.';
+  else if (c >= 20 && m < 5) t = '<b>Cambiar de mensaje.</b> Hablan con nosotros, pero no avanzan.';
+  else if (m >= 8 && v('s') >= 3 && v('w') >= 2 && v('k')) t = '<b>Seguir</b> con el mensaje que gana.';
+  else t = '<b>Zona intermedia.</b> Dos semanas más con los dos mejores mensajes, sin declarar ganador.';
+  $('dec').innerHTML = t;
+}
+document.querySelectorAll('#t3 input,#t3 select').forEach(i => i.oninput = decidir);
+
+$('demo').onclick = () => {
+  arrancar();
+  $('emp').value = 'Empresa Ejemplo (ficticia) ' + (empresas.length + 1);
+  $('src').value = 'https://example.com/equipo\nSomos 120 personas en Barcelona. Trabajamos en modelo híbrido.';
+  $('tam').value = '100-249';
+  $('j1').value = JSON.stringify({ campos: [
+    { campo: 'sede', valor: 'Barcelona', url: 'https://example.com/equipo', fecha: '' },
+    { campo: 'plantilla', valor: '120 personas', url: 'https://example.com/equipo', fecha: '' },
+    { campo: 'modelo de trabajo', valor: 'Híbrido', url: 'https://example.com/equipo', fecha: '' },
+    { campo: 'beneficios o bienestar', valor: 'Seguro médico', url: '', fecha: '' },
+    { campo: 'rol de contacto', valor: 'no encontrado', url: '', fecha: '' }] }, null, 1);
+  $('tr').value = 'FICTICIA. Ya tenemos demasiados beneficios y la gente no los usa. Además, este año no hay presupuesto.';
+  $('j2').value = JSON.stringify([
+    { cita: 'la gente no los usa', codigo: 'uso', tipo: 'espontánea', bloquea: 'no claro' },
+    { cita: 'este año no hay presupuesto', codigo: 'presupuesto', tipo: 'espontánea', bloquea: 'sí' },
+    { cita: 'me preocupa la privacidad', codigo: 'privacidad', tipo: 'espontánea', bloquea: 'sí' }], null, 1);
+};
+registro(); objeciones(); decidir();
+</script>
+</body>
+</html>
